@@ -1,0 +1,85 @@
+name: email-triage-env
+version: "1.0.0"
+description: >
+  A real-world OpenEnv environment where AI agents learn to triage customer support emails.
+  Agents receive emails and must classify urgency, assign categories, and draft replies.
+  Supports three difficulty levels (easy, medium, hard) with programmatic graders.
+
+domain: customer_support
+task_type: multi_label_classification_with_generation
+
+observation_space:
+  type: object
+  description: "Pydantic Observation model"
+  fields:
+    email:
+      type: object
+      fields:
+        id: string
+        subject: string
+        body: string
+        sender: string
+        timestamp: string (ISO 8601)
+    task_id: string
+    task_description: string
+    step: integer
+    max_steps: integer
+    done: boolean
+    previous_score: float [0.0, 1.0]
+    feedback: string | null
+
+action_space:
+  type: object
+  description: "Pydantic Action model"
+  fields:
+    urgency:
+      type: enum
+      values: [low, medium, high, critical]
+    category:
+      type: enum
+      values: [billing, technical, general_inquiry, complaint, feature_request, other]
+    reply:
+      type: string | null
+      description: "Required for hard task, optional for others"
+
+reward_space:
+  type: float
+  range: [0.0, 1.0]
+  description: "Continuous reward with partial credit. 1.0 = perfect triage."
+
+tasks:
+  - id: easy_urgency_classification
+    difficulty: easy
+    description: >
+      Classify the urgency of the email only (low/medium/high/critical).
+      Full credit (1.0) for exact match. Partial credit (0.5) for adjacent level.
+    max_steps: 1
+
+  - id: medium_urgency_category_classification
+    difficulty: medium
+    description: >
+      Classify both urgency (0.5 weight) and category (0.5 weight).
+      Partial credit available for near-correct urgency.
+    max_steps: 1
+
+  - id: hard_full_triage_with_reply
+    difficulty: hard
+    description: >
+      Classify urgency (0.25), category (0.25), and draft a professional reply (0.50).
+      Reply scored on keyword coverage and length. Destructive language penalized.
+    max_steps: 1
+
+interface:
+  reset: "env.reset() -> Observation"
+  step: "env.step(action: Action) -> (Observation, Reward, done: bool, info: dict)"
+  state: "env.state() -> dict"
+
+validation:
+  command: "python -m pytest tests/ -v"
+  baseline_command: "python baseline_inference.py"
+
+dependencies:
+  python: ">=3.9"
+  packages:
+    - pydantic>=2.0
+    - openai>=1.0
